@@ -49,7 +49,7 @@
 </style>
 </head>
 <body>
-  <h1>TEMPORAL · Configurador de LEDs <span style="color:var(--acc);font-size:13px">v6</span></h1>
+  <h1>TEMPORAL · Configurador de LEDs <span style="color:var(--acc);font-size:13px">v7</span></h1>
   <div class="sub">Color e intensidad de los LEDs del encoder, por modo de clock. Cambios en vivo sobre la placa conectada.</div>
 
   <div id="nowebserial" class="warn" style="display:none">
@@ -89,7 +89,8 @@
   </div>
   <pre id="snippet" style="display:none"></pre>
 
-  <div class="status" id="lastsent" style="margin-top:14px;font-family:ui-monospace,monospace">último envío: —</div>
+  <div class="status" id="evcount" style="margin-top:14px;font-family:ui-monospace,monospace">eventos de control: 0</div>
+  <div class="status" id="lastsent" style="font-family:ui-monospace,monospace">último envío: —</div>
   <div class="log" id="log"></div>
 
 <script>
@@ -111,6 +112,7 @@ const cfg = [
 ];
 
 let port=null, writer=null, reader=null, readBuffer="";
+let evCount=0;
 
 const $ = id => document.getElementById(id);
 const log = m => { const l=$("log"); l.textContent += m+"\n"; l.scrollTop=l.scrollHeight; };
@@ -142,11 +144,14 @@ function buildCards(){
     wrap.appendChild(card);
     const col=$("col"+mode.idx), br=$("br"+mode.idx);
     const onChange = ()=>{
-      const rgb=fromHex(col.value);
-      c.r=rgb.r; c.g=rgb.g; c.b=rgb.b; c.bright=+br.value;
-      $("brv"+mode.idx).textContent=c.bright;
-      updateSwatch(mode.idx);
-      sendMode(mode.idx);
+      try{
+        evCount++; $("evcount").textContent=`eventos de control: ${evCount} (último: modo ${mode.idx})`;
+        const rgb=fromHex(col.value);
+        c.r=rgb.r; c.g=rgb.g; c.b=rgb.b; c.bright=+br.value;
+        $("brv"+mode.idx).textContent=c.bright;
+        updateSwatch(mode.idx);
+        sendMode(mode.idx);
+      }catch(e){ log("⚠ error en control: "+e.message); }
     };
     col.addEventListener("input", onChange);
     br.addEventListener("input", onChange);
@@ -180,22 +185,18 @@ function send(line){
     .catch(e=>{ log("⚠ ERROR de envío: "+e.message+" — desconectá y reconectá."); });
   return writeChain;
 }
-// Throttle por target: al arrastrar los controles no inundamos el puerto (leading + trailing).
-const THROTTLE_MS = 50;
-const lastSent={}, pendingLine={}, pendingT={};
-function flush(key){
-  if(!(key in pendingLine)) return;
-  lastSent[key]=performance.now();
-  send(pendingLine[key]); delete pendingLine[key];
+// Throttle simple (global, leading+trailing): manda directo el último valor sin inundar.
+let thTimer=null, thPending=null;
+function sendMode(i){
+  const c=cfg[i];
+  thPending = `SET ${i} ${c.r} ${c.g} ${c.b} ${c.bright}`;
+  if(thTimer) return;                  // ya hay un envío programado: queda el último valor
+  send(thPending); thPending=null;
+  thTimer = setTimeout(()=>{
+    thTimer=null;
+    if(thPending){ send(thPending); thPending=null; }
+  }, 40);
 }
-function queueSend(key,line){
-  pendingLine[key]=line;
-  if(pendingT[key]) return;            // ya hay un envío trailing programado
-  const since = performance.now()-(lastSent[key]||0);
-  if(since>=THROTTLE_MS){ flush(key); }
-  else { pendingT[key]=setTimeout(()=>{ pendingT[key]=null; flush(key); }, THROTTLE_MS-since); }
-}
-function sendMode(i){ const c=cfg[i]; queueSend(i, `SET ${i} ${c.r} ${c.g} ${c.b} ${c.bright}`); }
 
 async function readLoop(){
   try{
