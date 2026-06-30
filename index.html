@@ -86,6 +86,7 @@
   </div>
   <pre id="snippet" style="display:none"></pre>
 
+  <div class="status" id="lastsent" style="margin-top:14px;font-family:ui-monospace,monospace">último envío: —</div>
   <div class="log" id="log"></div>
 
 <script>
@@ -163,9 +164,18 @@ function refreshFromCfg(){
 }
 
 // ---- Serial ----
-async function send(line){
-  if(!writer) return;
-  await writer.write(new TextEncoder().encode(line+"\n"));
+// Envíos serializados (cola de promesas) + captura de errores: si una escritura falla,
+// se ve en el log en vez de fallar en silencio. Contador visible para diagnóstico.
+let writeChain = Promise.resolve();
+let sentCount = 0;
+function send(line){
+  if(!writer){ log("(sin conexión) no se envió: "+line); return Promise.resolve(); }
+  sentCount++;
+  $("lastsent").textContent = `último envío #${sentCount}: ${line}`;
+  writeChain = writeChain
+    .then(()=>writer.write(new TextEncoder().encode(line+"\n")))
+    .catch(e=>{ log("⚠ ERROR de envío: "+e.message+" — desconectá y reconectá."); });
+  return writeChain;
 }
 // Throttle por target: al arrastrar los controles no inundamos el puerto (leading + trailing).
 const THROTTLE_MS = 50;
