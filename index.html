@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <title>TEMPORAL · Configurador de LEDs</title>
 <style>
   :root { --bg:#15161a; --panel:#1f2128; --ink:#e9eaee; --mut:#9aa0ad; --acc:#36c2a4; --line:#2c2f38; }
@@ -47,7 +49,7 @@
 </style>
 </head>
 <body>
-  <h1>TEMPORAL · Configurador de LEDs</h1>
+  <h1>TEMPORAL · Configurador de LEDs <span style="color:var(--acc);font-size:13px">v6</span></h1>
   <div class="sub">Color e intensidad de los LEDs del encoder, por modo de clock. Cambios en vivo sobre la placa conectada.</div>
 
   <div id="nowebserial" class="warn" style="display:none">
@@ -58,6 +60,7 @@
     <button id="connect" class="primary">Conectar placa</button>
     <button id="disconnect" disabled>Desconectar</button>
     <button id="read" disabled>Leer de la placa</button>
+    <button id="selftest" disabled>Probar (ciclo de colores)</button>
     <span class="dot" id="dot"></span>
     <span class="status" id="status">Desconectado</span>
   </div>
@@ -247,7 +250,7 @@ function setConnected(on){
   $("dot").classList.toggle("on",on);
   $("status").textContent = on?"Conectado":"Desconectado";
   $("connect").disabled=on;
-  ["disconnect","read","save"].forEach(id=>$(id).disabled=!on);
+  ["disconnect","read","save","selftest"].forEach(id=>$(id).disabled=!on);
 }
 
 // ---- Snippet para el firmware ----
@@ -286,7 +289,23 @@ async function flashFirmware(){
   }catch(e){ log("Flasheo cancelado o con error: "+e.message); }
 }
 
+// ---- Autotest: manda un ciclo de colores al encoder (modo normal), sin usar los sliders ----
+async function selfTest(){
+  if(!writer){ log("Conectá la placa primero."); return; }
+  log("TEST: ciclo de colores al encoder (modo Normal)... mirá el LED del encoder.");
+  const seq=[[255,0,0,"rojo"],[0,255,0,"verde"],[0,0,255,"azul"],[255,255,0,"amarillo"],[255,0,255,"magenta"]];
+  for(let rep=0; rep<3; rep++){
+    for(const [r,g,b,nom] of seq){
+      log("  -> "+nom);
+      await send(`SET 2 ${r} ${g} ${b} 255`);
+      await sleep(350);
+    }
+  }
+  log("TEST terminado. ¿El LED fue cambiando de color o quedó congelado en uno?");
+}
+
 // ---- Wire up ----
+$("selftest").onclick=selfTest;
 $("flash").onclick=flashFirmware;
 $("connect").onclick=connect;
 $("disconnect").onclick=disconnect;
