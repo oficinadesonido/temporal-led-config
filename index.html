@@ -49,7 +49,7 @@
 </style>
 </head>
 <body>
-  <h1>TEMPORAL · Configurador de LEDs <span style="color:var(--acc);font-size:13px">v7</span></h1>
+  <h1>TEMPORAL · Configurador de LEDs <span style="color:var(--acc);font-size:13px">v8</span></h1>
   <div class="sub">Color e intensidad de los LEDs del encoder, por modo de clock. Cambios en vivo sobre la placa conectada.</div>
 
   <div id="nowebserial" class="warn" style="display:none">
@@ -142,22 +142,28 @@ function buildCards(){
       <div class="swatch" id="sw${mode.idx}"></div>
     `;
     wrap.appendChild(card);
-    const col=$("col"+mode.idx), br=$("br"+mode.idx);
-    const onChange = ()=>{
-      try{
-        evCount++; $("evcount").textContent=`eventos de control: ${evCount} (último: modo ${mode.idx})`;
-        const rgb=fromHex(col.value);
-        c.r=rgb.r; c.g=rgb.g; c.b=rgb.b; c.bright=+br.value;
-        $("brv"+mode.idx).textContent=c.bright;
-        updateSwatch(mode.idx);
-        sendMode(mode.idx);
-      }catch(e){ log("⚠ error en control: "+e.message); }
-    };
-    col.addEventListener("input", onChange);
-    br.addEventListener("input", onChange);
     updateSwatch(mode.idx);
   });
 }
+// Delegación a nivel documento: un único listener para CUALQUIER control (color o slider).
+// Más robusto que enganchar cada input; captura también en fase de captura.
+function onAnyInput(e){
+  try{
+    const t=e.target; if(!t||!t.id) return;
+    let m=-1, kind="";
+    if(t.id.startsWith("col")){ m=+t.id.slice(3); kind="col"; }
+    else if(t.id.startsWith("br")){ m=+t.id.slice(2); kind="br"; }
+    if(m<0 || isNaN(m) || !cfg[m]) return;
+    evCount++; $("evcount").textContent=`eventos de control: ${evCount} (${kind}${m})`;
+    const c=cfg[m];
+    if(kind==="col"){ const rgb=fromHex(t.value); c.r=rgb.r; c.g=rgb.g; c.b=rgb.b; }
+    else { c.bright=+t.value; $("brv"+m).textContent=c.bright; }
+    updateSwatch(m);
+    sendMode(m);
+  }catch(err){ log("⚠ error en control: "+err.message); }
+}
+document.addEventListener("input", onAnyInput, true);
+document.addEventListener("change", onAnyInput, true);
 function updateSwatch(i){
   const c=cfg[i], k=c.bright/255;
   $("sw"+i).style.background=`rgb(${c.r*k|0},${c.g*k|0},${c.b*k|0})`;
